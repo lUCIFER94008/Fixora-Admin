@@ -383,6 +383,19 @@ export interface AdminActivityEvent {
   source: "payment_audit" | "admin_session" | "local_mutation";
 }
 
+export interface EnvValidationSummary {
+  environment: string;
+  apiBaseUrl: string;
+  sessionSecretValid: boolean;
+  exchangeSecretValid: boolean;
+  devAuthEnabled: boolean;
+  devAuthAllowed: boolean;
+  vercelPassportOwnerConfigured: boolean;
+  vercelPassportProjectConfigured: boolean;
+  vercelPassportOwnerId: string | null;
+  vercelPassportProjectId: string | null;
+}
+
 export interface BackendHealthStatus {
   reachable: boolean;
   statusCode?: number;
@@ -390,4 +403,5 @@ export interface BackendHealthStatus {
   baseUrl: string;
   checkedAt: string;
   error?: string;
+  envSummary?: EnvValidationSummary;
 }

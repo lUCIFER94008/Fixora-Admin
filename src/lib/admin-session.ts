@@ -7,8 +7,16 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { cookies, headers } from "next/headers";
-import { PASSPORT_HEADER_NAME } from "@vercel/passport";
-import { assertSessionSecret, getServerEnv } from "@/config/env";
+import {
+  getIdentity,
+  PASSPORT_COOKIE_NAME,
+  PASSPORT_HEADER_NAME,
+} from "@vercel/passport";
+import {
+  assertExchangeSecret,
+  assertSessionSecret,
+  getServerEnv,
+} from "@/config/env";
 import { backendFetch } from "@/lib/backend-client";
 import type { AdminUserProfile } from "@/types/fixora";
 
@@ -45,7 +53,9 @@ export function sealSessionPayload(payload: AdminSessionPayload): string {
   return `${iv.toString("base64url")}.${tag.toString("base64url")}.${ciphertext.toString("base64url")}`;
 }
 
-export function unsealSessionPayload(rawCookie: string): AdminSessionPayload | null {
+export function unsealSessionPayload(
+  rawCookie: string
+): AdminSessionPayload | null {
   try {
     const secret = assertSessionSecret();
     const parts = rawCookie.split(".");
@@ -93,12 +103,10 @@ async function exchangeViaDevelopmentSecret(): Promise<AdminSessionPayload> {
   if (env.NODE_ENV === "production" || env.ADMIN_DEV_AUTH !== "true") {
     throw new Error("Development exchange is disabled.");
   }
-  const secret = env.ADMIN_SESSION_EXCHANGE_SECRET;
-  if (!secret || secret.length < 32) {
-    throw new Error(
-      "ADMIN_SESSION_EXCHANGE_SECRET must be at least 32 characters for local dev exchange."
-    );
-  }
+
+  // Ensures ADMIN_SESSION_SECRET and ADMIN_SESSION_EXCHANGE_SECRET are both valid & distinct
+  assertSessionSecret();
+  const secret = assertExchangeSecret();
 
   const timestamp = String(Date.now());
   const nonce = randomBytes(24).toString("base64url").slice(0, 32);
@@ -106,16 +114,19 @@ async function exchangeViaDevelopmentSecret(): Promise<AdminSessionPayload> {
     .update(`${timestamp}.${nonce}`)
     .digest("hex");
 
-  const data = await backendFetch<AdminExchangeResponse>("/api/auth/admin-session", {
-    method: "POST",
-    headers: {
-      "x-fixora-admin-timestamp": timestamp,
-      "x-fixora-admin-nonce": nonce,
-      "x-fixora-admin-signature": signature,
-    },
-    timeoutMs: 12_000,
-    retries: 0,
-  });
+  const data = await backendFetch<AdminExchangeResponse>(
+    "/api/auth/admin-session",
+    {
+      method: "POST",
+      headers: {
+        "x-fixora-admin-timestamp": timestamp,
+        "x-fixora-admin-nonce": nonce,
+        "x-fixora-admin-signature": signature,
+      },
+      timeoutMs: 12_000,
+      retries: 0,
+    }
+  );
 
   if (!data?.access_token || data.user?.role !== "admin") {
     throw new Error("Backend did not return a valid administrator session.");
@@ -135,14 +146,19 @@ async function exchangeViaVercelPassport(
   passportToken: string
 ): Promise<AdminSessionPayload> {
   const env = getServerEnv();
-  const data = await backendFetch<AdminExchangeResponse>("/api/auth/admin-session", {
-    method: "POST",
-    headers: {
-      [PASSPORT_HEADER_NAME]: passportToken,
-    },
-    timeoutMs: 12_000,
-    retries: 0,
-  });
+  assertSessionSecret();
+
+  const data = await backendFetch<AdminExchangeResponse>(
+    "/api/auth/admin-session",
+    {
+      method: "POST",
+      headers: {
+        [PASSPORT_HEADER_NAME]: passportToken,
+      },
+      timeoutMs: 12_000,
+      retries: 0,
+    }
+  );
 
   if (!data?.access_token || data.user?.role !== "admin") {
     throw new Error("Vercel Passport administrator verification failed.");
@@ -183,11 +199,52 @@ export async function resolveAdminSession(): Promise<ResolvedAdminSession> {
   }
 
   const headerStore = await headers();
-  const passportHeader = headerStore.get(PASSPORT_HEADER_NAME);
+  const directPassportHeader = headerStore.get(PASSPORT_HEADER_NAME);
+  const directPassportCookie = cookieStore.get(PASSPORT_COOKIE_NAME)?.value;
 
-  if (passportHeader) {
+  // Resolve Vercel Passport from either `x-vercel-oidc-passport-token` header
+  // or `_vercel_passport` cookie (including chunked cookies), never synthesizing
+  // fake local identities (`development: false`).
+  let passportToken: string | null = directPassportHeader;
+  if (!passportToken && (directPassportCookie || headerStore.get("cookie"))) {
     try {
-      const exchanged = await exchangeViaVercelPassport(passportHeader);
+      const identity = await getIdentity(
+        {
+          headers: headerStore,
+          cookies: cookieStore,
+        },
+        {
+          development: false,
+          verifyOptions: {
+            ...(env.VERCEL_PASSPORT_OWNER_ID
+              ? { ownerId: env.VERCEL_PASSPORT_OWNER_ID }
+              : {}),
+            ...(env.VERCEL_PASSPORT_PROJECT_ID
+              ? { projectId: env.VERCEL_PASSPORT_PROJECT_ID }
+              : {}),
+          },
+        }
+      );
+      if (identity?.verified && identity.token) {
+        passportToken = identity.token;
+      }
+    } catch (error) {
+      return {
+        authenticated: false,
+        session: null,
+        shouldSetCookie: false,
+        authMode: "unauthenticated",
+        blockerReason:
+          error instanceof Error
+            ? `Vercel Passport verification error: ${error.message}`
+            : "Vercel Passport token verification failed.",
+      };
+    }
+  }
+
+  if (passportToken) {
+    try {
+      const exchanged = await exchangeViaVercelPassport(passportToken);
       return {
         authenticated: true,
         session: exchanged,
@@ -238,8 +295,8 @@ export async function resolveAdminSession(): Promise<ResolvedAdminSession> {
     authMode: "unauthenticated",
     blockerReason:
       env.NODE_ENV === "production"
-        ? "Production administrator identity header (@vercel/passport) is missing. Verify Vercel Authentication / Deployment Protection covers this production domain and matches VERCEL_PASSPORT_OWNER_ID & VERCEL_PASSPORT_PROJECT_ID."
-        : "No verified administrator session. Set ADMIN_DEV_AUTH=true with matching ADMIN_SESSION_EXCHANGE_SECRET in .env.local for local development.",
+        ? "Vercel Passport identity (x-vercel-oidc-passport-token / _vercel_passport) was not found on this request. Ensure Vercel Authentication protects the production domain and VERCEL_PASSPORT_OWNER_ID & VERCEL_PASSPORT_PROJECT_ID match the FIXORA backend."
+        : "No verified administrator session. Either connect to a local FIXORA backend with ADMIN_DEV_AUTH=true and matching ADMIN_SESSION_EXCHANGE_SECRET in .env.local, or access the production deployment protected by Vercel Authentication.",
   };
 }
 

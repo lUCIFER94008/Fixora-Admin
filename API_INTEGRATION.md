@@ -8,7 +8,7 @@ All browser requests communicate exclusively with local Next.js App Router proxy
 
 | Admin Proxy Route | Backend Route | Method | Auth / Notes |
 | --- | --- | --- | --- |
-| `/api/admin/session` | `/api/auth/admin-session` | `POST` (exchange) | Production: forwards `x-vercel-passport` (`@vercel/passport`). Local Dev (`ADMIN_DEV_AUTH=true`): HMAC-SHA256 signed `x-fixora-admin-timestamp`, `x-fixora-admin-nonce`, `x-fixora-admin-signature`. |
+| `/api/admin/session` | `/api/auth/admin-session` | `POST` (exchange) | Production: resolves `@vercel/passport` (`x-vercel-oidc-passport-token` header or `_vercel_passport` cookie) and forwards `x-vercel-oidc-passport-token` to backend. Local Dev (`ADMIN_DEV_AUTH=true`): HMAC-SHA256 signed `x-fixora-admin-timestamp`, `x-fixora-admin-nonce`, `x-fixora-admin-signature`. |
 | `/api/admin/health` | `/api/plans` | `GET` | Measures backend availability and latency. |
 
 ## 2. Dashboard Overview & Analytics

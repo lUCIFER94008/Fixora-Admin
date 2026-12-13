@@ -70,3 +70,13 @@ While inspecting the existing **FIXORA** backend (`https://github.com/lUCIFER940
 - **Current State**: Only `Payment.auditLogs` persists review/refund actions.
 - **Model**: Create `AdminActivityLog` (`actorId`, `actorEmail`, `action`, `targetType`, `targetId`, `previousState`, `nextState`, `reason`, `result`, `createdAt`).
 - **Route**: `GET /api/admin/activity-logs` (`role === "admin"`), returning paginated audit logs across all admin mutations.
+
+## 9. `@vercel/passport` Production Identity & Environment Alignment (`POST /api/auth/admin-session`)
+
+- **Current State**:
+  - `src/app/api/auth/admin-session/route.ts` expects `VERCEL_PASSPORT_OWNER_ID` and `VERCEL_PASSPORT_PROJECT_ID` in the `Fixora` production deployment (`https://fixora-wine.vercel.app`) and requires `identity.email?.trim().toLowerCase() === "admin@fixora.com"`.
+  - If the Vercel Authentication user logging into `https://admin-nine-kappa-52.vercel.app` uses their Vercel account email (e.g., `mohammedrizwan9c@gmail.com`) rather than `admin@fixora.com`, `admin-session` currently returns `403 Forbidden`.
+- **Required Change**:
+  - Configure `VERCEL_PASSPORT_OWNER_ID=team_QBoS2YUJWbrLPNDFRA0BEk5n` and `VERCEL_PASSPORT_PROJECT_ID=prj_nN70RMZYTSNNjZj5hl8lEaxUNceR` on the **Fixora** production backend deployment on Vercel.
+  - Support an explicit allowlist `ADMIN_PASSPORT_EMAILS` (e.g., `admin@fixora.com,mohammedrizwan9c@gmail.com`) in `POST /api/auth/admin-session` so verified Vercel Passport tokens belonging to authorized team administrators can exchange into the `admin@fixora.com` session.
+  - Ensure **Vercel Authentication** is enabled on the **production** deployment of `Fixora-Admin` (note: Vercel Hobby Deployment Protection covers Preview deployments only and does not enforce Vercel Authentication on production domains).

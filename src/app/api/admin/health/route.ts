@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerEnv } from "@/config/env";
+import { getEnvValidationSummary, getServerEnv } from "@/config/env";
 import { backendFetch } from "@/lib/backend-client";
 import { requireAdminApiGuard } from "@/lib/proxy-guard";
 
@@ -8,6 +8,7 @@ export async function GET(req: Request) {
   if (!guard.ok) return guard.response;
 
   const { FIXORA_API_BASE_URL } = getServerEnv();
+  const envSummary = getEnvValidationSummary();
   const started = Date.now();
 
   try {
@@ -18,6 +19,7 @@ export async function GET(req: Request) {
       latencyMs: Date.now() - started,
       baseUrl: FIXORA_API_BASE_URL,
       checkedAt: new Date().toISOString(),
+      envSummary,
     });
     return guard.applyCookie(res);
   } catch (error) {
@@ -27,6 +29,7 @@ export async function GET(req: Request) {
       baseUrl: FIXORA_API_BASE_URL,
       checkedAt: new Date().toISOString(),
       error: error instanceof Error ? error.message : "Backend health check failed",
+      envSummary,
     });
     return guard.applyCookie(res);
   }

@@ -1,5 +1,23 @@
 import { z } from "zod";
 
+const PLACEHOLDER_PATTERNS = [
+  /replace-with/i,
+  /your[_-]/i,
+  /changeme/i,
+  /example/i,
+  /placeholder/i,
+];
+
+export function isValidSecretValue(value: string | undefined): boolean {
+  if (!value) return false;
+  const trimmed = value.trim();
+  if (trimmed.length < 32) return false;
+  if (PLACEHOLDER_PATTERNS.some((re) => re.test(trimmed))) return false;
+  // Reject trivial single-character repetition
+  if (new Set(trimmed).size < 8) return false;
+  return true;
+}
+
 const serverEnvSchema = z.object({
   FIXORA_API_BASE_URL: z
     .string()
@@ -56,7 +74,8 @@ export function getServerEnv(): ServerEnv {
     ADMIN_SESSION_SECRET: process.env.ADMIN_SESSION_SECRET || "",
     ADMIN_SESSION_TTL_SECONDS: process.env.ADMIN_SESSION_TTL_SECONDS || 28800,
     ADMIN_DEV_AUTH: process.env.ADMIN_DEV_AUTH || "false",
-    ADMIN_SESSION_EXCHANGE_SECRET: process.env.ADMIN_SESSION_EXCHANGE_SECRET || "",
+    ADMIN_SESSION_EXCHANGE_SECRET:
+      process.env.ADMIN_SESSION_EXCHANGE_SECRET || "",
     VERCEL_PASSPORT_OWNER_ID: process.env.VERCEL_PASSPORT_OWNER_ID || "",
     VERCEL_PASSPORT_PROJECT_ID: process.env.VERCEL_PASSPORT_PROJECT_ID || "",
     NODE_ENV: process.env.NODE_ENV || "development",
@@ -80,7 +99,8 @@ export function getPublicEnv(): PublicEnv {
     NEXT_PUBLIC_APP_URL:
       process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3001",
     NEXT_PUBLIC_CUSTOMER_WEB_URL:
-      process.env.NEXT_PUBLIC_CUSTOMER_WEB_URL || "https://fixora-wine.vercel.app",
+      process.env.NEXT_PUBLIC_CUSTOMER_WEB_URL ||
+      "https://fixora-wine.vercel.app",
     NEXT_PUBLIC_ADMIN_WEB_URL:
       process.env.NEXT_PUBLIC_ADMIN_WEB_URL ||
       "https://admin-nine-kappa-52.vercel.app",
@@ -103,10 +123,68 @@ export function getPublicEnv(): PublicEnv {
 
 export function assertSessionSecret(): string {
   const env = getServerEnv();
-  if (!env.ADMIN_SESSION_SECRET || env.ADMIN_SESSION_SECRET.length < 32) {
+  if (!isValidSecretValue(env.ADMIN_SESSION_SECRET)) {
     throw new Error(
-      "ADMIN_SESSION_SECRET must be configured with at least 32 characters."
+      "ADMIN_SESSION_SECRET must be a non-placeholder cryptographically random secret of at least 32 characters."
     );
   }
-  return env.ADMIN_SESSION_SECRET;
+  return env.ADMIN_SESSION_SECRET.trim();
+}
+
+export function assertExchangeSecret(): string {
+  const env = getServerEnv();
+  if (env.NODE_ENV === "production") {
+    throw new Error(
+      "Development session exchange is strictly disabled in production."
+    );
+  }
+  if (!isValidSecretValue(env.ADMIN_SESSION_EXCHANGE_SECRET)) {
+    throw new Error(
+      "ADMIN_SESSION_EXCHANGE_SECRET must be a non-placeholder random secret of at least 32 characters when ADMIN_DEV_AUTH=true."
+    );
+  }
+  const exchange = env.ADMIN_SESSION_EXCHANGE_SECRET.trim();
+  if (
+    env.ADMIN_SESSION_SECRET &&
+    exchange === env.ADMIN_SESSION_SECRET.trim()
+  ) {
+    throw new Error(
+      "ADMIN_SESSION_EXCHANGE_SECRET must be distinct from ADMIN_SESSION_SECRET."
+    );
+  }
+  return exchange;
+}
+
+export interface EnvValidationSummary {
+  environment: string;
+  apiBaseUrl: string;
+  sessionSecretValid: boolean;
+  exchangeSecretValid: boolean;
+  devAuthEnabled: boolean;
+  devAuthAllowed: boolean;
+  vercelPassportOwnerConfigured: boolean;
+  vercelPassportProjectConfigured: boolean;
+  vercelPassportOwnerId: string | null;
+  vercelPassportProjectId: string | null;
+}
+
+export function getEnvValidationSummary(): EnvValidationSummary {
+  const env = getServerEnv();
+  const isProd = env.NODE_ENV === "production";
+  const devAuthRequested = env.ADMIN_DEV_AUTH === "true";
+
+  return {
+    environment: env.NODE_ENV,
+    apiBaseUrl: env.FIXORA_API_BASE_URL,
+    sessionSecretValid: isValidSecretValue(env.ADMIN_SESSION_SECRET),
+    exchangeSecretValid: isValidSecretValue(env.ADMIN_SESSION_EXCHANGE_SECRET),
+    devAuthEnabled: !isProd && devAuthRequested,
+    devAuthAllowed: !isProd,
+    vercelPassportOwnerConfigured:
+      env.VERCEL_PASSPORT_OWNER_ID.trim().length > 0,
+    vercelPassportProjectConfigured:
+      env.VERCEL_PASSPORT_PROJECT_ID.trim().length > 0,
+    vercelPassportOwnerId: env.VERCEL_PASSPORT_OWNER_ID.trim() || null,
+    vercelPassportProjectId: env.VERCEL_PASSPORT_PROJECT_ID.trim() || null,
+  };
 }

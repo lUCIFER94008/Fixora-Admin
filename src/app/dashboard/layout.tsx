@@ -58,11 +58,13 @@ export default async function DashboardLayout({
                 <li>
                   <strong>Production (Vercel):</strong> Enable Vercel
                   Authentication / Deployment Protection on the production domain
-                  (note: Vercel Hobby does not cover production domains with
-                  Vercel Authentication; requires a plan/provider that injects{" "}
-                  <code>x-vercel-passport</code>) and set matching{" "}
-                  <code>VERCEL_PASSPORT_OWNER_ID</code> and{" "}
-                  <code>VERCEL_PASSPORT_PROJECT_ID</code> on the backend.
+                  so Vercel injects{" "}
+                  <code>x-vercel-oidc-passport-token</code> /{" "}
+                  <code>_vercel_passport</code> (note: Vercel Hobby does not
+                  cover production domains with Vercel Authentication) and set
+                  matching <code>VERCEL_PASSPORT_OWNER_ID</code> and{" "}
+                  <code>VERCEL_PASSPORT_PROJECT_ID</code> on both{" "}
+                  <code>Fixora</code> and <code>Fixora-Admin</code>.
                 </li>
               </ul>
             </div>

@@ -5,11 +5,13 @@ import {
   resolveAdminSession,
   sealSessionPayload,
 } from "@/lib/admin-session";
+import { getEnvValidationSummary } from "@/config/env";
 import { backendFetch } from "@/lib/backend-client";
 import { validateSameOriginMutation } from "@/lib/csrf";
 
 export async function GET() {
   const resolved = await resolveAdminSession();
+  const envSummary = getEnvValidationSummary();
 
   let backendReachable = false;
   try {
@@ -27,6 +29,7 @@ export async function GET() {
         user: null,
         backendReachable,
         blockerReason: resolved.blockerReason,
+        envSummary,
       },
       { status: 401 }
     );
@@ -38,6 +41,7 @@ export async function GET() {
     user: resolved.session.user,
     expiresAt: new Date(resolved.session.expiresAt).toISOString(),
     backendReachable,
+    envSummary,
   });
 
   if (resolved.shouldSetCookie) {

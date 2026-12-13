@@ -3,8 +3,8 @@
 import React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { zod4Resolver } from "@/lib/zod-resolver";
 import { Bell, CheckCheck, Send } from "lucide-react";
 import { adminApi } from "@/services/admin-api";
 import { useToast } from "@/providers/toast-provider";
@@ -93,7 +93,7 @@ export default function NotificationsPage() {
     reset,
     formState: { errors },
   } = useForm<BroadcastFormValues>({
-    resolver: zodResolver(broadcastSchema),
+    resolver: zod4Resolver(broadcastSchema),
     defaultValues: {
       audience: "all",
       userIdsRaw: "",

@@ -196,12 +196,53 @@ export default function SettingsPage() {
               <span className="text-[#64748B]">Authorization Mode</span>
               <Badge variant="default">{authMode}</Badge>
             </div>
-            <div className="flex items-center justify-between py-1.5">
+            <div className="flex items-center justify-between py-1.5 border-b border-[#E2E8F0]">
               <span className="text-[#64748B]">Session Expiry</span>
               <span className="text-[#0F172A]">
                 {expiresAt ? formatDateTime(expiresAt) : "Active"}
               </span>
             </div>
+            {healthQuery.data?.envSummary ? (
+              <>
+                <div className="flex items-center justify-between py-1.5 border-b border-[#E2E8F0]">
+                  <span className="text-[#64748B]">Session Cookie Key</span>
+                  <Badge
+                    variant={
+                      healthQuery.data.envSummary.sessionSecretValid
+                        ? "success"
+                        : "danger"
+                    }
+                  >
+                    {healthQuery.data.envSummary.sessionSecretValid
+                      ? "Validated (>=32 chars)"
+                      : "Missing / Invalid"}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between py-1.5 border-b border-[#E2E8F0]">
+                  <span className="text-[#64748B]">Vercel Passport IDs</span>
+                  <span className="font-mono text-[11px] text-[#0F172A]">
+                    {healthQuery.data.envSummary.vercelPassportOwnerConfigured &&
+                    healthQuery.data.envSummary.vercelPassportProjectConfigured
+                      ? `${healthQuery.data.envSummary.vercelPassportOwnerId} / ${healthQuery.data.envSummary.vercelPassportProjectId}`
+                      : "Not Configured"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1.5">
+                  <span className="text-[#64748B]">Dev Exchange Mode</span>
+                  <Badge
+                    variant={
+                      healthQuery.data.envSummary.devAuthEnabled
+                        ? "warning"
+                        : "secondary"
+                    }
+                  >
+                    {healthQuery.data.envSummary.devAuthEnabled
+                      ? "Enabled (Local Only)"
+                      : "Disabled"}
+                  </Badge>
+                </div>
+              </>
+            ) : null}
           </CardContent>
         </Card>
 
